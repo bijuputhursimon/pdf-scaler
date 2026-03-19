@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scanned PDF Compressor</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a31;
+      --panel-2: #182241;
+      --text: #eef2ff;
+      --muted: #b8c1e3;
+      --accent: #7aa2ff;
+      --accent-2: #97f0ff;
+      --border: rgba(255,255,255,0.12);
+      --ok: #7ee787;
+      --warn: #ffd166;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, Arial, sans-serif;
+      background: linear-gradient(180deg, #0b1020 0%, #0d1430 100%);
+      color: var(--text);
+    }
+
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+    }
+
+    .sub {
+      color: var(--muted);
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+
+    .card {
+      background: rgba(18,26,49,0.95);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.25);
+    }
+
+    .controls {
+      position: sticky;
+      top: 18px;
+      align-self: start;
+    }
+
+    label {
+      display: block;
+      margin-top: 14px;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    input[type="file"], input[type="number"], select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      width: 100%;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btns {
+      display: grid;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #08111f;
+    }
+
+    button.secondary {
+      background: #243156;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.05);
+      color: var(--muted);
+      min-height: 48px;
+      white-space: pre-wrap;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .stat {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .stat .k {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 5px;
+    }
+
+    .stat .v {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .thumb {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .thumb .cap {
+      padding: 10px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .thumb canvas {
+      width: 100%;
+      display: block;
+      background: white;
+    }
+
+    .inline {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    progress {
+      width: 100%;
+      height: 16px;
+      margin-top: 12px;
+    }
+
+    .hint {
+      margin-top: 14px;
+      padding: 12px;
+      border-left: 4px solid var(--warn);
+      background: rgba(255, 209, 102, 0.08);
+      border-radius: 10px;
+      color: #ffe6a7;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+      .controls { position: static; }
+      .stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Scanned PDF Compressor</h1>
+    <div class="sub">
+      Compress a scanner-style PDF directly in the browser by rendering each page as an image,
+      lowering image quality a bit, and stitching the pages back into a new PDF.
+    </div>
+
+    <div class="grid">
+      <div class="card controls">
+        <label for="pdfFile">Input PDF</label>
+        <input id="pdfFile" type="file" accept="application/pdf" />
+
+        <label for="quality">JPEG quality</label>
+        <div class="row">
+          <input id="quality" type="range" min="20" max="95" value="80" />
+          <span id="qualityVal">80</span>
+        </div>
+
+        <label for="scale">Resize percent</label>
+        <div class="row">
+          <input id="scale" type="range" min="30" max="100" value="85" />
+          <span id="scaleVal">85%</span>
+        </div>
+
+        <label for="renderScale">Render sharpness</label>
+        <div class="row">
+          <input id="renderScale" type="range" min="1" max="3" step="0.25" value="1.75" />
+          <span id="renderScaleVal">1.75x</span>
+        </div>
+
+        <div class="inline">
+          <input id="grayscale" type="checkbox" />
+          <label for="grayscale" style="margin:0">Convert to grayscale</label>
+        </div>
+
+        <label for="pageRange">Page range</label>
+        <input id="pageRange" type="text" placeholder="all or e.g. 1-5,8,10-12" value="all" />
+
+        <div class="btns">
+          <button id="previewBtn">Load Preview</button>
+          <button id="compressBtn" disabled>Compress and Download PDF</button>
+          <button id="resetBtn" class="secondary">Reset</button>
+        </div>
+
+        <progress id="progressBar" value="0" max="100"></progress>
+        <div id="status" class="status">Choose a PDF to begin.</div>
+
+        <div class="hint">
+          Best for scanned PDFs where each page is basically an image. Very large PDFs can use a lot of browser memory.
+          For GitHub Pages hosting, this single file works as a static site.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="small">
+          Preview shows the first few selected pages after your current settings are applied.
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="k">Selected pages</div>
+            <div class="v" id="pageCount">0</div>
+          </div>
+          <div class="stat">
+            <div class="k">Input size</div>
+            <div class="v" id="inputSize">—</div>
+          </div>
+          <div class="stat">
+            <div class="k">Estimated mode</div>
+            <div class="v" id="modeLabel">Idle</div>
+          </div>
+        </div>
+
+        <div id="previewGrid" class="preview-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    function getPdfLoadTask(data) {
+      return pdfjsLib.getDocument({ data });
+    }
+
+    const { jsPDF } = window.jspdf;
+
+    const pdfFileInput = document.getElementById('pdfFile');
+    const qualityInput = document.getElementById('quality');
+    const scaleInput = document.getElementById('scale');
+    const renderScaleInput = document.getElementById('renderScale');
+    const grayscaleInput = document.getElementById('grayscale');
+    const pageRangeInput = document.getElementById('pageRange');
+    const previewBtn = document.getElementById('previewBtn');
+    const compressBtn = document.getElementById('compressBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const qualityVal = document.getElementById('qualityVal');
+    const scaleVal = document.getElementById('scaleVal');
+    const renderScaleVal = document.getElementById('renderScaleVal');
+    const statusBox = document.getElementById('status');
+    const progressBar = document.getElementById('progressBar');
+    const previewGrid = document.getElementById('previewGrid');
+    const pageCountEl = document.getElementById('pageCount');
+    const inputSizeEl = document.getElementById('inputSize');
+    const modeLabelEl = document.getElementById('modeLabel');
+
+    let pdfBytes = null;
+    let pdfDoc = null;
+    let selectedPages = [];
+    let fileNameBase = 'compressed_scanned_pdf';
+
+    qualityInput.addEventListener('input', () => qualityVal.textContent = qualityInput.value);
+    scaleInput.addEventListener('input', () => scaleVal.textContent = `${scaleInput.value}%`);
+    renderScaleInput.addEventListener('input', () => renderScaleVal.textContent = `${renderScaleInput.value}x`);
+
+    pdfFileInput.addEventListener('change', async () => {
+      const file = pdfFileInput.files[0];
+      if (!file) return;
+
+      fileNameBase = file.name.replace(/\.pdf$/i, '') || 'compressed_scanned_pdf';
+      pdfBytes = await file.arrayBuffer();
+      inputSizeEl.textContent = formatBytes(file.size);
+      setStatus('Loading PDF...');
+
+      try {
+        pdfDoc = await getPdfLoadTask(pdfBytes).promise;
+        selectedPages = getSelectedPages(pdfDoc.numPages, pageRangeInput.value);
+        pageCountEl.textContent = String(selectedPages.length);
+        modeLabelEl.textContent = 'Ready';
+        compressBtn.disabled = false;
+        setStatus(`Loaded PDF with ${pdfDoc.numPages} total pages. ${selectedPages.length} page(s) selected.`);
+      } catch (err) {
+        console.error(err);
+        setStatus(`Could not open PDF. ${err.message}`);
+        compressBtn.disabled = true;
+      }
+    });
+
+    pageRangeInput.addEventListener('change', () => {
+      if (!pdfDoc) return;
+      try {
+        selectedPages = getSelectedPages(pdfDoc.numPages, pageRangeInput.value);
+        pageCountEl.textContent = String(selectedPages.length);
+        setStatus(`${selectedPages.length} page(s) selected.`);
+      } catch (err) {
+        setStatus(err.message);
+      }
+    });
+
+    previewBtn.addEventListener('click', async () => {
+      if (!pdfDoc) {
+        setStatus('Please choose a PDF first.');
+        return;
+      }
+
+      try {
+        previewGrid.innerHTML = '';
+        modeLabelEl.textContent = 'Preview';
+        selectedPages = getSelectedPages(pdfDoc.numPages, pageRangeInput.value);
+        pageCountEl.textContent = String(selectedPages.length);
+        const previewPages = selectedPages.slice(0, 6);
+        setStatus(`Rendering preview for ${previewPages.length} page(s)...`);
+        progressBar.value = 0;
+
+        for (let i = 0; i < previewPages.length; i++) {
+          const pageNumber = previewPages[i];
+          const processed = await renderProcessedPage(pageNumber);
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+          thumb.appendChild(processed.canvas);
+          const cap = document.createElement('div');
+          cap.className = 'cap';
+          cap.textContent = `Page ${pageNumber} · ${processed.canvas.width}×${processed.canvas.height}`;
+          thumb.appendChild(cap);
+          previewGrid.appendChild(thumb);
+          progressBar.value = ((i + 1) / previewPages.length) * 100;
+        }
+
+        if (previewPages.length === 0) {
+          setStatus('No preview pages selected. Check the page range.');
+        } else {
+          setStatus('Preview ready.');
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus(`Preview failed: ${err.message}`);
+      }
+    });
+
+    compressBtn.addEventListener('click', async () => {
+      if (!pdfDoc) {
+        setStatus('Please choose a PDF first.');
+        return;
+      }
+
+      try {
+        selectedPages = getSelectedPages(pdfDoc.numPages, pageRangeInput.value);
+      } catch (err) {
+        setStatus(err.message);
+        return;
+      }
+
+      if (selectedPages.length === 0) {
+        setStatus('No pages selected.');
+        return;
+      }
+
+      try {
+        modeLabelEl.textContent = 'Compressing';
+        progressBar.value = 0;
+        setStatus(`Compressing ${selectedPages.length} page(s)...`);
+
+        const first = await renderProcessedPage(selectedPages[0]);
+        const orientation = first.canvas.width >= first.canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({
+          orientation,
+          unit: 'pt',
+          format: [first.canvas.width, first.canvas.height],
+          compress: true,
+        });
+
+        addCanvasToPdf(pdf, first.canvas, 0);
+        progressBar.value = 100 / selectedPages.length;
+
+        for (let i = 1; i < selectedPages.length; i++) {
+          const processed = await renderProcessedPage(selectedPages[i]);
+          pdf.addPage([processed.canvas.width, processed.canvas.height], processed.canvas.width >= processed.canvas.height ? 'landscape' : 'portrait');
+          addCanvasToPdf(pdf, processed.canvas, i);
+          progressBar.value = ((i + 1) / selectedPages.length) * 100;
+          setStatus(`Compressing page ${i + 1} of ${selectedPages.length}...`);
+        }
+
+        const outName = `${fileNameBase}_compressed.pdf`;
+        pdf.save(outName);
+        modeLabelEl.textContent = 'Done';
+        setStatus(`Finished. Downloaded ${outName}`);
+      } catch (err) {
+        console.error(err);
+        modeLabelEl.textContent = 'Error';
+        setStatus(`Compression failed: ${err.message}`);
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      pdfFileInput.value = '';
+      pdfBytes = null;
+      pdfDoc = null;
+      selectedPages = [];
+      previewGrid.innerHTML = '';
+      pageCountEl.textContent = '0';
+      inputSizeEl.textContent = '—';
+      modeLabelEl.textContent = 'Idle';
+      progressBar.value = 0;
+      compressBtn.disabled = true;
+      pageRangeInput.value = 'all';
+      qualityInput.value = 65;
+      scaleInput.value = 85;
+      renderScaleInput.value = 1.5;
+      grayscaleInput.checked = false;
+      qualityVal.textContent = '80';
+      scaleVal.textContent = '85%';
+      renderScaleVal.textContent = '1.75x';
+      setStatus('Reset complete. Choose a PDF to begin.');
+    });
+
+    function setStatus(message) {
+      statusBox.textContent = message;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      const units = ['KB', 'MB', 'GB'];
+      let value = bytes / 1024;
+      let idx = 0;
+      while (value >= 1024 && idx < units.length - 1) {
+        value /= 1024;
+        idx += 1;
+      }
+      return `${value.toFixed(2)} ${units[idx]}`;
+    }
+
+    function getSelectedPages(totalPages, text) {
+      const input = (text || 'all').trim().toLowerCase();
+      if (input === 'all' || input === '') {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+      }
+
+      const pages = new Set();
+      for (const partRaw of input.split(',')) {
+        const part = partRaw.trim();
+        if (!part) continue;
+
+        if (part.includes('-')) {
+          const [a, b] = part.split('-').map(x => parseInt(x.trim(), 10));
+          if (Number.isNaN(a) || Number.isNaN(b) || a < 1 || b < 1 || a > totalPages || b > totalPages) {
+            throw new Error(`Invalid page range: ${part}`);
+          }
+          const start = Math.min(a, b);
+          const end = Math.max(a, b);
+          for (let p = start; p <= end; p++) pages.add(p);
+        } else {
+          const p = parseInt(part, 10);
+          if (Number.isNaN(p) || p < 1 || p > totalPages) {
+            throw new Error(`Invalid page number: ${part}`);
+          }
+          pages.add(p);
+        }
+      }
+
+      return Array.from(pages).sort((a, b) => a - b);
+    }
+
+    async function renderProcessedPage(pageNumber) {
+      const page = await pdfDoc.getPage(pageNumber);
+      const renderScale = parseFloat(renderScaleInput.value);
+      const resizePercent = parseInt(scaleInput.value, 10) / 100;
+
+      const viewport = page.getViewport({ scale: renderScale });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+
+      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+
+      const outCanvas = document.createElement('canvas');
+      const outCtx = outCanvas.getContext('2d');
+
+      outCanvas.width = canvas.width * resizePercent;
+      outCanvas.height = canvas.height * resizePercent;
+
+      outCtx.drawImage(canvas, 0, 0, outCanvas.width, outCanvas.height);
+
+      if (grayscaleInput.checked) {
+        const img = outCtx.getImageData(0, 0, outCanvas.width, outCanvas.height);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+          d[i] = gray;
+          d[i + 1] = gray;
+          d[i + 2] = gray;
+        }
+        outCtx.putImageData(img, 0, 0);
+      }
+
+      return { canvas: outCanvas };
+    }
+
+    function addCanvasToPdf(pdf, canvas, index) {
+      const quality = parseInt(qualityInput.value, 10) / 100;
+      const imgData = canvas.toDataURL('image/jpeg', quality);
+      if (index > 0) pdf.setPage(index + 1);
+      pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
+    }
+  </script>
+</body>
+</html>
